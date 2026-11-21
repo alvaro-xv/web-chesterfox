@@ -1,35 +1,55 @@
-<!DOCTYPE html>
 <html lang="es">
+
 <head>
-	<meta charset="UTF-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title>Chesterfox</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+    <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..800;1,400..800&amp;display=swap"
+        rel="stylesheet">
+    <title>Chesterfox</title>
     <style>
         body {
-            font-family: Times, Serif;
+            font-family: "EB Garamond", serif;
             background-color: #f4eceb;
             margin: 0;
             padding: 0;
         }
+
         h1 {
             color: #333;
             text-align: center;
+            font-weight: 400;
+            margin: 0px !important
         }
 
         #hero {
             padding: 50px 20px 0px;
             text-align: center;
-            height: 100vh;
+            height: calc(100vh - 50px);
             display: flex;
             flex-direction: column;
             justify-content: space-between;
         }
+
+
+        #hero p {
+            margin-bottom: auto;
+            margin-top: 0px;
+            font-size: 5rem;
+        }
     </style>
 </head>
+
 <body>
     <section id="hero">
         <h1>Chesterfox</h1>
-        <img src="img/tom-chesterfox.svg" alt="Chesterfox" style="display: block; margin: 0 auto; height: 70vh;">
+        <p>Stay Hungry, Stay Foolish</p>
+        <img src="img/tom-chesterfox.svg" alt="Chesterfox"
+            style="display: block;margin: 0 auto;max-height: 70vh;width: 100%;/* margin-top: auto; */">
     </section>
+
+
 </body>
+
 </html>
