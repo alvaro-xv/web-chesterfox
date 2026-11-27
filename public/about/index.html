@@ -134,14 +134,116 @@
             return lineas;
         }
 
-        // ÚNICA animación de línea: la usan tanto la intro como el scroll
+        // Animación única de cada línea: la usan tanto la intro como el scroll
         function animarLinea(tl, elementos, inicio) {
             tl.fromTo(elementos,
                 { opacity: 0, y: 40, filter: "blur(8px)" },
                 { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.9, ease: "power2.out", stagger: 0.04 },
                 inicio
             );
-            return 0.9 + 0.04 * (elementos.length - 1); // duración aproximada de la línea
+            return 0.9 + 0.04 * (elementos.length - 1);
         }
 
-        // Estado compartido: posición en la línea de
+        // Línea de tiempo maestra. Todo el texto vive aquí, en orden.
+        let maestra = null;
+        let introFin = 0;     // tiempo donde termina la intro
+        let finTotal = 0;     // tiempo donde termina todo el texto
+        let introTween = null;
+        let scrollTrigger = null;
+        let haScrolleado = false;
+
+        // Lleva la maestra a un tiempo concreto. Si ya hay otra tween de la intro,
+        // overwrite la sustituye, así que el scroll acelera la intro.
+        function irA(tiempo, duracion) {
+            gsap.to(maestra, {
+                time: tiempo,
+                duration: duracion,
+                ease: "power2.out",
+                overwrite: true
+            });
+        }
+
+        function construir() {
+            // Limpia la construcción anterior
+            if (scrollTrigger) scrollTrigger.kill();
+            if (introTween) introTween.kill();
+            if (maestra) maestra.kill();
+            haScrolleado = false;
+
+            // Medimos antes de crear las animaciones
+            const vh = window.innerHeight;
+            const lineas = agruparLineas();
+            const enIntro = lineas.filter(l => l.top < vh * 0.9);
+            const resto = lineas.filter(l => l.top >= vh * 0.9);
+
+            maestra = gsap.timeline({ paused: true });
+
+            // Título
+            animarLinea(maestra, [titulo], 0);
+
+            // Intro: líneas visibles al cargar, una tras otra
+            let finIntro = 1;
+            enIntro.forEach((linea, k) => {
+                const inicio = 0.4 + k * 0.3;
+                const dur = animarLinea(maestra, linea.palabras, inicio);
+                finIntro = Math.max(finIntro, inicio + dur);
+            });
+            introFin = finIntro;
+
+            // Resto del texto: en secuencia, después de la intro
+            resto.forEach((linea, j) => {
+                animarLinea(maestra, linea.palabras, introFin + j * 0.5);
+            });
+            finTotal = Math.max(introFin, maestra.duration());
+
+            // Altura de #hero: recorrido de scroll suficiente para las líneas restantes
+            const recorrido = Math.max(vh, resto.length * vh * 0.4);
+            hero.style.minHeight = `${vh + recorrido}px`;
+
+            // Intro automática: arranca sola al cargar
+            maestra.time(0);
+            introTween = gsap.to(maestra, {
+                time: introFin,
+                duration: introFin * 0.8,
+                ease: "none",
+                delay: 0.2
+            });
+
+            // Scroll: el tramo de la sección controla lo que queda por revelar.
+            // Antes de que el usuario baje, no tocamos la intro.
+            scrollTrigger = ScrollTrigger.create({
+                trigger: hero,
+                start: "top top",
+                end: "bottom bottom",
+                onUpdate: self => {
+                    if (self.progress > 0) haScrolleado = true;
+                    if (!haScrolleado) return;
+                    const destino = introFin + self.progress * (finTotal - introFin);
+                    irA(destino, 0.35);
+                }
+            });
+        }
+
+        if (reducirMovimiento) {
+            // Sin animación: se muestra todo el texto tal cual
+            gsap.set([titulo, ...palabras], { opacity: 1, y: 0, filter: "none" });
+        } else {
+            document.fonts.ready.then(construir);
+
+            // Solo reconstruye si cambia el ancho. En móvil, la barra del navegador
+            // cambia la altura al hacer scroll y no debe reiniciar la intro.
+            let anchoPrevio = window.innerWidth;
+            let temporizador;
+            window.addEventListener("resize", () => {
+                if (window.innerWidth === anchoPrevio) return;
+                clearTimeout(temporizador);
+                temporizador = setTimeout(() => {
+                    anchoPrevio = window.innerWidth;
+                    construir();
+                }, 250);
+            });
+        }
+    </script>
+</body>
+
+</html>
