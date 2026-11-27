@@ -8,6 +8,7 @@
     <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..800;1,400..800&amp;display=swap"
         rel="stylesheet">
     <title>About Chesterfox</title>
+    <script>document.documentElement.classList.add("js");</script>
     <style>
         body {
             font-family: "EB Garamond", serif;
@@ -39,7 +40,13 @@
             margin-bottom: 0px;
         }
 
-        /* Capitular manual: ::first-letter no funciona con palabras inline-block */
+        /* Capitular original (sin JS o con "reducir movimiento") */
+        html:not(.js) #hero p:first-of-type::first-letter {
+            initial-letter: 3;
+            margin-right: 0.25em;
+        }
+
+        /* Capitular manual (con JS), porque ::first-letter no funciona con palabras inline-block */
         .capitular {
             float: left;
             font-size: 4.2em;
@@ -49,7 +56,13 @@
 
         .palabra {
             display: inline-block;
-            will-change: transform, opacity, filter;
+        }
+
+        /* Todo empieza oculto para evitar parpadeos; GSAP lo revela */
+        .js h1,
+        .js .palabra,
+        .js .capitular {
+            opacity: 0;
         }
     </style>
 </head>
@@ -76,162 +89,154 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
     <script>
-        gsap.registerPlugin(ScrollTrigger);
-
         const reducirMovimiento = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        const hero = document.getElementById("hero");
-        const titulo = hero.querySelector("h1");
-        const parrafos = [...hero.querySelectorAll("p")];
 
-        // 1) Capitular: se extrae la primera letra a un <span> flotante (solo una vez)
-        const primerNodo = parrafos[0].firstChild;
-        const capitular = document.createElement("span");
-        capitular.className = "capitular";
-        capitular.textContent = primerNodo.textContent.charAt(0);
-        primerNodo.textContent = primerNodo.textContent.slice(1);
-        parrafos[0].insertBefore(capitular, primerNodo);
-
-        // 2) Envuelve cada palabra en un <span>, conservando <em> y saltando la capitular (solo una vez)
-        function envolverPalabras(nodo) {
-            [...nodo.childNodes].forEach(hijo => {
-                if (hijo.nodeType === Node.TEXT_NODE) {
-                    const fragmento = document.createDocumentFragment();
-                    hijo.textContent.split(/(\s+)/).forEach(trozo => {
-                        if (!trozo) return;
-                        if (/^\s+$/.test(trozo)) {
-                            fragmento.appendChild(document.createTextNode(trozo));
-                        } else {
-                            const span = document.createElement("span");
-                            span.className = "palabra";
-                            span.textContent = trozo;
-                            fragmento.appendChild(span);
-                        }
-                    });
-                    hijo.replaceWith(fragmento);
-                } else if (hijo.nodeType === Node.ELEMENT_NODE && !hijo.classList.contains("capitular")) {
-                    envolverPalabras(hijo);
-                }
-            });
-        }
-        parrafos.forEach(envolverPalabras);
-
-        const palabras = [...hero.querySelectorAll(".palabra")];
-
-        // Agrupa las palabras por línea visual según su posición vertical
-        function agruparLineas() {
-            const lineas = [];
-            let actual = null;
-            let topActual = null;
-            palabras.forEach(p => {
-                const top = Math.round(p.getBoundingClientRect().top + window.scrollY);
-                if (actual === null || Math.abs(top - topActual) > 4) {
-                    actual = { palabras: [], top };
-                    lineas.push(actual);
-                    topActual = top;
-                }
-                actual.palabras.push(p);
-            });
-            return lineas;
-        }
-
-        // Animación única de cada línea: la usan tanto la intro como el scroll
-        function animarLinea(tl, elementos, inicio) {
-            tl.fromTo(elementos,
-                { opacity: 0, y: 40, filter: "blur(8px)" },
-                { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.9, ease: "power2.out", stagger: 0.04 },
-                inicio
-            );
-            return 0.9 + 0.04 * (elementos.length - 1);
-        }
-
-        // Línea de tiempo maestra. Todo el texto vive aquí, en orden.
-        let maestra = null;
-        let introFin = 0;     // tiempo donde termina la intro
-        let finTotal = 0;     // tiempo donde termina todo el texto
-        let introTween = null;
-        let scrollTrigger = null;
-        let haScrolleado = false;
-
-        // Lleva la maestra a un tiempo concreto. Si ya hay otra tween de la intro,
-        // overwrite la sustituye, así que el scroll acelera la intro.
-        function irA(tiempo, duracion) {
-            gsap.to(maestra, {
-                time: tiempo,
-                duration: duracion,
-                ease: "power2.out",
-                overwrite: true
-            });
-        }
-
-        function construir() {
-            // Limpia la construcción anterior
-            if (scrollTrigger) scrollTrigger.kill();
-            if (introTween) introTween.kill();
-            if (maestra) maestra.kill();
-            haScrolleado = false;
-
-            // Medimos antes de crear las animaciones
-            const vh = window.innerHeight;
-            const lineas = agruparLineas();
-            const enIntro = lineas.filter(l => l.top < vh * 0.9);
-            const resto = lineas.filter(l => l.top >= vh * 0.9);
-
-            maestra = gsap.timeline({ paused: true });
-
-            // Título
-            animarLinea(maestra, [titulo], 0);
-
-            // Intro: líneas visibles al cargar, una tras otra
-            let finIntro = 1;
-            enIntro.forEach((linea, k) => {
-                const inicio = 0.4 + k * 0.3;
-                const dur = animarLinea(maestra, linea.palabras, inicio);
-                finIntro = Math.max(finIntro, inicio + dur);
-            });
-            introFin = finIntro;
-
-            // Resto del texto: en secuencia, después de la intro
-            resto.forEach((linea, j) => {
-                animarLinea(maestra, linea.palabras, introFin + j * 0.5);
-            });
-            finTotal = Math.max(introFin, maestra.duration());
-
-            // Altura de #hero: recorrido de scroll suficiente para las líneas restantes
-            const recorrido = Math.max(vh, resto.length * vh * 0.4);
-            hero.style.minHeight = `${vh + recorrido}px`;
-
-            // Intro automática: arranca sola al cargar
-            maestra.time(0);
-            introTween = gsap.to(maestra, {
-                time: introFin,
-                duration: introFin * 0.8,
-                ease: "none",
-                delay: 0.2
-            });
-
-            // Scroll: el tramo de la sección controla lo que queda por revelar.
-            // Antes de que el usuario baje, no tocamos la intro.
-            scrollTrigger = ScrollTrigger.create({
-                trigger: hero,
-                start: "top top",
-                end: "bottom bottom",
-                onUpdate: self => {
-                    if (self.progress > 0) haScrolleado = true;
-                    if (!haScrolleado) return;
-                    const destino = introFin + self.progress * (finTotal - introFin);
-                    irA(destino, 0.35);
-                }
-            });
-        }
-
-        if (reducirMovimiento) {
-            // Sin animación: se muestra todo el texto tal cual
-            gsap.set([titulo, ...palabras], { opacity: 1, y: 0, filter: "none" });
+        if (!window.gsap || !window.ScrollTrigger || reducirMovimiento) {
+            // Sin animación: se muestra el texto tal cual, con la capitular original
+            document.documentElement.classList.remove("js");
         } else {
+            iniciar();
+        }
+
+        function iniciar() {
+            gsap.registerPlugin(ScrollTrigger);
+            // En móvil, la barra del navegador cambia la altura al hacer scroll: se ignora
+            ScrollTrigger.config({ ignoreMobileResize: true });
+
+            const hero = document.getElementById("hero");
+            const titulo = hero.querySelector("h1");
+            const parrafos = [...hero.querySelectorAll("p")];
+
+            // Una línea empieza a aparecer cuando su borde superior está al 95% de la
+            // altura de la pantalla (entrando por abajo) y termina al 65%.
+            const INICIO = 0.95;
+            const FIN = 0.65;
+
+            // 1) Capitular: se extrae la primera letra a un <span> flotante
+            const primerNodo = parrafos[0].firstChild;
+            const capitular = document.createElement("span");
+            capitular.className = "capitular";
+            capitular.textContent = primerNodo.textContent.charAt(0);
+            primerNodo.textContent = primerNodo.textContent.slice(1);
+            parrafos[0].insertBefore(capitular, primerNodo);
+
+            // 2) Envuelve cada palabra en un <span>, conservando <em> y saltando la capitular
+            function envolverPalabras(nodo) {
+                [...nodo.childNodes].forEach(hijo => {
+                    if (hijo.nodeType === Node.TEXT_NODE) {
+                        const fragmento = document.createDocumentFragment();
+                        hijo.textContent.split(/(\s+)/).forEach(trozo => {
+                            if (!trozo) return;
+                            if (/^\s+$/.test(trozo)) {
+                                fragmento.appendChild(document.createTextNode(trozo));
+                            } else {
+                                const span = document.createElement("span");
+                                span.className = "palabra";
+                                span.textContent = trozo;
+                                fragmento.appendChild(span);
+                            }
+                        });
+                        hijo.replaceWith(fragmento);
+                    } else if (hijo.nodeType === Node.ELEMENT_NODE && !hijo.classList.contains("capitular")) {
+                        envolverPalabras(hijo);
+                    }
+                });
+            }
+            parrafos.forEach(envolverPalabras);
+
+            const palabras = [...hero.querySelectorAll(".palabra")];
+            const todo = [titulo, capitular, ...palabras];
+
+            // Agrupa las palabras por línea visual (posición en el documento)
+            function agruparLineas() {
+                const lineas = [];
+                let actual = null;
+                palabras.forEach(p => {
+                    const top = Math.round(p.getBoundingClientRect().top + window.scrollY);
+                    if (!actual || Math.abs(top - actual.top) > 4) {
+                        actual = { elementos: [], top };
+                        lineas.push(actual);
+                    }
+                    actual.elementos.push(p);
+                });
+                lineas[0].elementos.unshift(capitular); // la capitular aparece con la primera línea
+                return lineas;
+            }
+
+            // ÚNICA animación de línea: la usan la intro y el scroll
+            function animarLinea(tl, elementos, posicion) {
+                tl.fromTo(elementos,
+                    { opacity: 0, y: 40, filter: "blur(8px)" },
+                    { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.9, ease: "power2.out", stagger: 0.04 },
+                    posicion
+                );
+                return tl;
+            }
+
+            let intro = null;
+            let introHecha = false;
+            let triggers = [];
+            let lineasTl = [];
+
+            function construir() {
+                // Limpia la construcción anterior y deja el texto en su posición natural
+                triggers.forEach(t => t.kill());
+                lineasTl.forEach(t => t.kill());
+                triggers = [];
+                lineasTl = [];
+                if (intro) { intro.kill(); intro = null; }
+                gsap.set(todo, { clearProps: "all" });
+                hero.style.paddingBottom = "";
+
+                // Medimos con el texto sin transformaciones
+                const vh = window.innerHeight;
+                const lineas = agruparLineas();
+
+                // Espacio justo al final para que la última línea pueda completar su animación
+                const ultima = lineas[lineas.length - 1];
+                const scrollMax = document.documentElement.scrollHeight - vh;
+                const falta = (ultima.top - vh * FIN) - scrollMax;
+                if (falta > 0) hero.style.paddingBottom = `${50 + falta + 20}px`;
+
+                // La intro solo se reproduce una vez y solo si la página está arriba del todo
+                const hacerIntro = !introHecha && window.scrollY < 5;
+                const enIntro = hacerIntro ? lineas.filter(l => l.top < vh * INICIO) : [];
+                const porScroll = lineas.filter(l => !enIntro.includes(l));
+
+                // A) Intro: título + líneas visibles al cargar, en orden y con tiempo
+                if (hacerIntro) {
+                    introHecha = true;
+                    intro = gsap.timeline({ delay: 0.2 });
+                    animarLinea(intro, [titulo], 0);
+                    enIntro.forEach((l, k) => animarLinea(intro, l.elementos, 0.3 + k * 0.14));
+                } else {
+                    gsap.set(titulo, { opacity: 1 });
+                }
+
+                // B) Resto de líneas: la misma animación, ligada al scroll de cada línea.
+                //    Avanza al bajar y retrocede al subir.
+                porScroll.forEach(l => {
+                    const tl = animarLinea(gsap.timeline({ paused: true }), l.elementos, 0);
+                    lineasTl.push(tl);
+                    triggers.push(ScrollTrigger.create({
+                        start: l.top - vh * INICIO,
+                        end: l.top - vh * FIN,
+                        scrub: true,
+                        animation: tl
+                    }));
+                });
+            }
+
+            // Si el usuario hace scroll mientras corre la intro, se acelera para terminarla enseguida
+            window.addEventListener("scroll", () => {
+                if (intro && intro.progress() < 1 && window.scrollY > 5) intro.timeScale(8);
+            }, { passive: true });
+
+            // Espera a la fuente para que los saltos de línea sean los reales
             document.fonts.ready.then(construir);
 
-            // Solo reconstruye si cambia el ancho. En móvil, la barra del navegador
-            // cambia la altura al hacer scroll y no debe reiniciar la intro.
+            // Solo reconstruye si cambia el ancho (no la altura por la barra del navegador móvil).
+            // La intro no se repite al reconstruir.
             let anchoPrevio = window.innerWidth;
             let temporizador;
             window.addEventListener("resize", () => {
