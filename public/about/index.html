@@ -31,8 +31,6 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            /* Altura suficiente para que haya recorrido de scroll */
-            min-height: 200vh;
         }
 
         #hero p {
@@ -93,7 +91,7 @@
         primerNodo.textContent = primerNodo.textContent.slice(1);
         parrafos[0].insertBefore(capitular, primerNodo);
 
-        // 2) Envuelve cada palabra en un <span>, conservando <em> y saltando la capitular
+        // 2) Envuelve cada palabra en un <span>, conservando <em> y saltando la capitular (solo una vez)
         function envolverPalabras(nodo) {
             [...nodo.childNodes].forEach(hijo => {
                 if (hijo.nodeType === Node.TEXT_NODE) {
@@ -136,77 +134,14 @@
             return lineas;
         }
 
-        // ÚNICA animación para todas las líneas: misma función, mismo movimiento.
-        // Devuelve una timeline pausada; quien la use decide si se reproduce con tiempo
-        // o si se controla con el scroll.
-        function animarLinea(palabrasLinea) {
-            return gsap.timeline({ paused: true }).from(palabrasLinea, {
-                opacity: 0,
-                y: 40,
-                filter: "blur(8px)",
-                duration: 0.9,
-                ease: "power2.out",
-                stagger: 0.04
-            });
+        // ÚNICA animación de línea: la usan tanto la intro como el scroll
+        function animarLinea(tl, elementos, inicio) {
+            tl.fromTo(elementos,
+                { opacity: 0, y: 40, filter: "blur(8px)" },
+                { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.9, ease: "power2.out", stagger: 0.04 },
+                inicio
+            );
+            return 0.9 + 0.04 * (elementos.length - 1); // duración aproximada de la línea
         }
 
-        let animaciones = [];
-
-        function construir() {
-            // Limpia la construcción anterior (por ejemplo, tras un resize)
-            animaciones.forEach(a => a.kill());
-            animaciones = [];
-            ScrollTrigger.getAll().forEach(t => t.kill());
-            gsap.set(palabras, { clearProps: "all" });
-            gsap.set(titulo, { clearProps: "all" });
-
-            // Medimos antes de crear las animaciones, porque from() altera posiciones
-            const lineas = agruparLineas();
-            const vh = window.innerHeight;
-
-            const enPantalla = lineas.filter(l => l.top < vh * 0.9);
-            const fueraPantalla = lineas.filter(l => l.top >= vh * 0.9);
-
-            // A) Título + líneas visibles al cargar: se reproducen con tiempo
-            const titulo_tl = gsap.timeline({ paused: true, delay: 0.2 })
-                .from(titulo, { opacity: 0, y: 20, duration: 1, ease: "power3.out" });
-            animaciones.push(titulo_tl);
-            titulo_tl.play();
-
-            enPantalla.forEach((linea, i) => {
-                const tl = animarLinea(linea.palabras);
-                animaciones.push(tl);
-                const retardo = gsap.delayedCall(0.3 + i * 0.35, () => tl.play());
-                animaciones.push(retardo);
-            });
-
-            // B) Líneas que van entrando: la misma animación, controlada por el scroll
-            fueraPantalla.forEach(linea => {
-                const tl = animarLinea(linea.palabras);
-                animaciones.push(tl);
-
-                ScrollTrigger.create({
-                    trigger: linea.palabras[0],
-                    start: "top bottom",  // empieza cuando la línea entra por abajo
-                    end: "top 60%",       // termina cuando llega al 60% de la pantalla
-                    scrub: true,          // avanza al bajar y retrocede al subir
-                    animation: tl
-                });
-            });
-        }
-
-        if (!reducirMovimiento) {
-            // Espera a la fuente para que el texto tenga su tamaño y saltos de línea reales
-            document.fonts.ready.then(construir);
-
-            // Recalcula las líneas si cambia el tamaño de la ventana
-            let temporizador;
-            window.addEventListener("resize", () => {
-                clearTimeout(temporizador);
-                temporizador = setTimeout(construir, 250);
-            });
-        }
-    </script>
-</body>
-
-</html>
+        // Estado compartido: posición en la línea de
